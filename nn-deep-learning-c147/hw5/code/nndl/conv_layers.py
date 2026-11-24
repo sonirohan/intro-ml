@@ -53,7 +53,18 @@ def conv_forward_naive(x, w, b, conv_param):
     #   Hint: to pad the array, you can use the function np.pad.
     # ================================================================ #
 
-    out = None
+    N, C, H, W = x.shape
+    F, _, HH, WW = w.shape
+    H_out = 1 + (H + 2 * pad - HH) // stride
+    W_out = 1 + (W + 2 * pad - WW) // stride
+
+    xpad = np.pad(x, ((0, 0), (0, 0), (pad, pad), (pad, pad)), mode="constant")
+    out = np.zeros((N, F, H_out, W_out))
+
+    for i in range(H_out):
+        for j in range(W_out):
+            window = xpad[:, :, i * stride : i * stride + HH, j * stride : j * stride + WW]
+            out[:, :, i, j] = np.tensordot(window, w, axes=([1, 2, 3], [1, 2, 3])) + b
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -89,7 +100,20 @@ def conv_backward_naive(dout, cache):
     #   Calculate the gradients: dx, dw, and db.
     # ================================================================ #
 
-    dx, dw, db = None, None, None
+    H, W = x.shape[2], x.shape[3]
+    dxpad = np.zeros_like(xpad)
+    dw = np.zeros_like(w)
+    db = np.zeros_like(b)
+
+    for i in range(out_height):
+        for j in range(out_width):
+            window = xpad[:, :, i * stride : i * stride + f_height, j * stride : j * stride + f_width]
+            db += dout[:, :, i, j].sum(axis=0)
+            dw += np.tensordot(dout[:, :, i, j], window, axes=([0], [0]))
+            dxpad[:, :, i * stride : i * stride + f_height, j * stride : j * stride + f_width] += (
+                np.tensordot(dout[:, :, i, j], w, axes=([1], [0])))
+
+    dx = dxpad[:, :, pad : pad + H, pad : pad + W]
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -118,7 +142,20 @@ def max_pool_forward_naive(x, pool_param):
     #   Implement the max pooling forward pass.
     # ================================================================ #
 
-    out = None
+    N, C, H, W = x.shape
+    pool_height, pool_width, stride = (
+        pool_param["pool_height"],
+        pool_param["pool_width"],
+        pool_param["stride"],
+    )
+    H_out = 1 + (H - pool_height) // stride
+    W_out = 1 + (W - pool_width) // stride
+
+    out = np.zeros((N, C, H_out, W_out))
+    for i in range(H_out):
+        for j in range(W_out):
+            window = x[:, :, i * stride : i * stride + pool_height, j * stride : j * stride + pool_width]
+            out[:, :, i, j] = window.max(axis=(2, 3))
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -150,7 +187,17 @@ def max_pool_backward_naive(dout, cache):
     #   Implement the max pooling backward pass.
     # ================================================================ #
 
-    dx = None
+    N, C, H, W = x.shape
+    _, _, H_out, W_out = dout.shape
+    dx = np.zeros_like(x)
+
+    for i in range(H_out):
+        for j in range(W_out):
+            window = x[:, :, i * stride : i * stride + pool_height, j * stride : j * stride + pool_width]
+            mask = window == window.max(axis=(2, 3), keepdims=True)
+            dx[:, :, i * stride : i * stride + pool_height, j * stride : j * stride + pool_width] += (
+                mask * dout[:, :, i, j][:, :, None, None]
+            )
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -189,7 +236,11 @@ def spatial_batchnorm_forward(x, gamma, beta, bn_param):
     #   implemented in HW #4.
     # ================================================================ #
 
-    out, cache = None, None
+    N, C, H, W = x.shape
+    x_flat = x.transpose(0, 2, 3, 1).reshape(-1, C)
+    out_flat, bn_cache = batchnorm_forward(x_flat, gamma, beta, bn_param)
+    out = out_flat.reshape(N, H, W, C).transpose(0, 3, 1, 2)
+    cache = (bn_cache, (N, C, H, W))
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -220,7 +271,10 @@ def spatial_batchnorm_backward(dout, cache):
     #   implemented in HW #4.
     # ================================================================ #
 
-    dx, dgamma, dbeta = None, None, None
+    bn_cache, (N, C, H, W) = cache
+    dout_flat = dout.transpose(0, 2, 3, 1).reshape(-1, C)
+    dx_flat, dgamma, dbeta = batchnorm_backward(dout_flat, bn_cache)
+    dx = dx_flat.reshape(N, H, W, C).transpose(0, 3, 1, 2)
 
     # ================================================================ #
     # END YOUR CODE HERE
