@@ -4,6 +4,7 @@
 # This source code is licensed under the license found in the
 # LICENSE file in the root directory of this source tree.
 
+import json
 import logging
 import os
 import pprint
@@ -91,9 +92,14 @@ def main(config: DictConfig):
     callbacks = [instantiate(cfg) for cfg in callback_configs]
 
     # Initialize trainer
+    # Logger: writes metrics.csv (train/loss per step, val/loss and CERs per
+    # epoch) into the run directory, used by scripts/plot_loss.py.
+    logger = instantiate(config.logger) if config.get("logger") else True
+
     trainer = pl.Trainer(
         **config.trainer,
         callbacks=callbacks,
+        logger=logger,
     )
 
     if config.train:
@@ -106,10 +112,10 @@ def main(config: DictConfig):
         # Train
         trainer.fit(module, datamodule, ckpt_path=resume_from_checkpoint)
 
-        # Load best checkpoint
-        module = module.load_from_checkpoint(
-            trainer.checkpoint_callback.best_model_path
-        )
+        # Load best checkpoint. Smoke tests (fast_dev_run) save none, so skip.
+        best_checkpoint = trainer.checkpoint_callback.best_model_path
+        if best_checkpoint:
+            module = module.load_from_checkpoint(best_checkpoint)
 
     # Validate and test on the best checkpoint (if training), or on the
     # loaded `config.checkpoint` (otherwise)
@@ -122,6 +128,14 @@ def main(config: DictConfig):
         "best_checkpoint": trainer.checkpoint_callback.best_model_path,
     }
     pprint.pprint(results, sort_dicts=False)
+
+    # Save final numbers for scripts/summarize.py. The run's working dir is the
+    # run folder (hydra.job.chdir=true), so this lands next to the logs.
+    results["trainable_params"] = sum(
+        p.numel() for p in module.parameters() if p.requires_grad
+    )
+    with open("results.json", "w") as f:
+        json.dump(results, f, indent=2, default=str)
 
 
 if __name__ == "__main__":

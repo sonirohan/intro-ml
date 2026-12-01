@@ -131,10 +131,12 @@ class WindowedEMGDataModule(pl.LightningDataModule):
             self.test_dataset,
             batch_size=1,
             shuffle=False,
-            num_workers=self.num_workers,
+            # No worker process: a worker holding a full test session in
+            # memory was being killed by the OS on this VM.
+            num_workers=0,
             collate_fn=WindowedEMGDataset.collate,
             pin_memory=True,
-            persistent_workers=True,
+            persistent_workers=False,
         )
 
 
@@ -295,6 +297,10 @@ class GRUCTCModule(TDSConvCTCModule):
         # Skip TDSConvCTCModule.__init__ (it builds the TDS encoder) and
         # initialize the LightningModule base directly.
         pl.LightningModule.__init__(self)
+        # Lightning finds the constructor arguments through the __class__ cell,
+        # which only exists if the body refers to __class__ (or super()). This
+        # class doesn't call super(), so reference it explicitly.
+        _ = __class__
         self.save_hyperparameters()
 
         num_features = self.NUM_BANDS * mlp_features[-1]

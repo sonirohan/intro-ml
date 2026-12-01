@@ -17,6 +17,11 @@ checkpoint: null  # Optional path to checkpoint file
 monitor_metric: val/CER
 monitor_mode: min
 
+logger:
+  _target_: pytorch_lightning.loggers.CSVLogger
+  save_dir: ${hydra:runtime.output_dir}
+  name: ""  # write version_0/metrics.csv directly under save_dir
+
 trainer:
   accelerator: gpu
   devices: 1

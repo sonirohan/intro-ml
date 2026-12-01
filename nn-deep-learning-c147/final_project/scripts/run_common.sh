@@ -33,13 +33,17 @@ run_training() {
     "sampling=hz${rate}"
     "trainer.accelerator=gpu"
     "trainer.devices=1"
+    # The VM has 1 CPU. The base config asks for 4 data workers, which starves
+    # the machine (including SSH) during training.
+    "num_workers=1"
     # Separate working dir per run so checkpoints can't leak between runs
     # (train.py resumes from ./checkpoints in the working dir).
     "hydra.job.chdir=true"
     "hydra.run.dir=${run_dir}"
   )
   if [[ "${SMOKE:-0}" == "1" ]]; then
-    args+=("trainer.fast_dev_run=true")
+    # "+" appends a key that isn't already in the config (Hydra requires it).
+    args+=("+trainer.fast_dev_run=true")
   fi
 
   echo "=== Training ${model} at ${rate} Hz (log: ${log}) ==="
@@ -54,5 +58,11 @@ run_training() {
   if [[ "${status}" -ne 0 ]]; then
     echo "!!! ${model} at ${rate} Hz exited with status ${status}; see ${log}" >&2
   fi
+
+  # Training-loss graph from metrics.csv (saved as <run_dir>/loss.png).
+  # Plotting failures shouldn't mask the training result.
+  python scripts/plot_loss.py "${run_dir}" || \
+    echo "Warning: could not plot loss for ${run_dir}" >&2
+
   return "${status}"
 }
