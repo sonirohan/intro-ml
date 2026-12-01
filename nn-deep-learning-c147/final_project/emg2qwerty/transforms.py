@@ -155,6 +155,41 @@ class TemporalAlignmentJitter:
 
 
 @dataclass
+class AntiAliasDownsample:
+    """Anti-aliased temporal downsampling of an EMG signal from the native
+    sampling rate (2000 Hz) to ``target_rate`` Hz, using
+    ``scipy.signal.decimate`` (low-pass IIR/FIR filter followed by decimation).
+    The input must be of shape (T, ...) and the output is of shape
+    (ceil(T / q), ...) where q = native_rate // target_rate.
+
+    Args:
+        target_rate (int): Target sampling rate in Hz. Must evenly divide
+            ``native_rate``. (default: 1000)
+        native_rate (int): Sampling rate of the input signal in Hz.
+            (default: 2000)
+    """
+
+    target_rate: int = 1000
+    native_rate: int = 2000
+
+    def __post_init__(self) -> None:
+        assert self.native_rate % self.target_rate == 0, (
+            f"target_rate ({self.target_rate}) must evenly divide "
+            f"native_rate ({self.native_rate})"
+        )
+        self.factor = self.native_rate // self.target_rate
+
+    def __call__(self, tensor: torch.Tensor) -> torch.Tensor:
+        if self.factor == 1:
+            return tensor
+        from scipy.signal import decimate
+
+        x = tensor.detach().cpu().numpy()
+        y = decimate(x, q=self.factor, axis=0, zero_phase=True)
+        return torch.as_tensor(np.ascontiguousarray(y), dtype=tensor.dtype)
+
+
+@dataclass
 class LogSpectrogram:
     """Creates log10-scaled spectrogram from an EMG signal. In the case of
     multi-channeled signal, the channels are treated independently.

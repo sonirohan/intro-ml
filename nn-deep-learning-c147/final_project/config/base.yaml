@@ -2,6 +2,7 @@ defaults:
   - user: single_user
   - transforms: log_spectrogram
   - model: tds_conv_ctc
+  - sampling: hz2000  # sampling-rate settings; listed after model/transforms so it wins
   - optimizer: adam
   - lr_scheduler: linear_warmup_cosine_annealing
   - decoder: ctc_greedy

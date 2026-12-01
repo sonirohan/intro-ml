@@ -1,0 +1,15 @@
+# @package _global_
+# Bidirectional GRU encoder in place of the TDS conv encoder. Front end
+# (SpectrogramNorm + rotation-invariant MLP) and CTC head are unchanged.
+module:
+  _target_: emg2qwerty.lightning.GRUCTCModule
+  in_features: 528  # freq * channels = (n_fft // 2 + 1) * 16
+  mlp_features: [384]
+  hidden_size: 320  # per direction; sized so total params ~match TDS
+  num_layers: 2
+  dropout: 0.0
+
+datamodule:
+  _target_: emg2qwerty.lightning.WindowedEMGDataModule
+  window_length: 8000  # 4 sec windows for 2kHz EMG
+  padding: [1800, 200]  # 900ms past context, 100ms future context

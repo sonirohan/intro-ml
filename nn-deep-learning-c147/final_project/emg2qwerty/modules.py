@@ -278,3 +278,45 @@ class TDSConvEncoder(nn.Module):
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         return self.tds_conv_blocks(inputs)  # (T, N, num_features)
+
+
+class BiGRUEncoder(nn.Module):
+    """A bidirectional GRU encoder that maps (T, N, num_features) to
+    (T, N, num_features), so it can replace `TDSConvEncoder` as a drop-in
+    encoder in front of the same CTC head.
+
+    The GRU preserves the temporal length T (no striding), which keeps the
+    CTC length bookkeeping in `TDSConvCTCModule._step` valid.
+
+    Args:
+        num_features (int): ``num_features`` for an input of shape
+            (T, N, num_features). Also the output feature size.
+        hidden_size (int): Hidden size per direction of the GRU.
+        num_layers (int): Number of stacked GRU layers. (default: 2)
+        dropout (float): Dropout between GRU layers (ignored if
+            ``num_layers == 1``). (default: 0.0)
+    """
+
+    def __init__(
+        self,
+        num_features: int,
+        hidden_size: int,
+        num_layers: int = 2,
+        dropout: float = 0.0,
+    ) -> None:
+        super().__init__()
+        self.gru = nn.GRU(
+            input_size=num_features,
+            hidden_size=hidden_size,
+            num_layers=num_layers,
+            bidirectional=True,
+            dropout=dropout if num_layers > 1 else 0.0,
+        )
+        # Project concatenated forward/backward states back to num_features
+        self.proj = nn.Linear(2 * hidden_size, num_features)
+        self.layer_norm = nn.LayerNorm(num_features)
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        x, _ = self.gru(inputs)  # (T, N, 2 * hidden_size)
+        x = self.proj(x)  # (T, N, num_features)
+        return self.layer_norm(x + inputs)  # residual + layer norm, TNC

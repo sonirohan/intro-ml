@@ -1,0 +1,30 @@
+# @package _global_
+# Native 2 kHz recording. Identical to the baseline settings (no downsampling).
+# Derived values: window 32 ms (n_fft 64 @ 2 kHz), frame rate 125 Hz (hop 16),
+# 33 freq bins x 16 channels = 528 features.
+
+transforms:
+  train:
+    - ${to_tensor}
+    - ${band_rotation}
+    - ${temporal_jitter}
+    - ${logspec}
+    - ${specaug}
+  val:
+    - ${to_tensor}
+    - ${logspec}
+  test: ${transforms.val}
+
+temporal_jitter:
+  max_offset: 120  # 60 ms at 2 kHz
+
+logspec:
+  n_fft: 64  # 32 ms window
+  hop_length: 16  # 125 Hz frame rate
+
+module:
+  in_features: 528  # (64 // 2 + 1) * 16
+
+datamodule:
+  window_length: 8000  # 4 s at 2 kHz
+  padding: [1800, 200]  # 900 ms past, 100 ms future at 2 kHz
