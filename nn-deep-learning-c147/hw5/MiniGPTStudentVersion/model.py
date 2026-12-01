@@ -147,11 +147,14 @@ class SingleHeadAttention(nn.Module):
 
         # ========= TODO : START ========= #
 
-        self.key = ...
-        self.query = ...
-        self.value = ...
-        self.dropout = ...
-        causal_mask = ...
+        self.key = nn.Linear(input_dim, self.output_key_query_dim, bias=False)
+        self.query = nn.Linear(input_dim, self.output_key_query_dim, bias=False)
+        self.value = nn.Linear(input_dim, self.output_value_dim, bias=False)
+        self.dropout = nn.Dropout(dropout)
+        # True marks positions that must NOT be attended to (strictly above the diagonal)
+        causal_mask = torch.triu(
+            torch.ones(max_len, max_len, dtype=torch.bool), diagonal=1
+        )
 
         # ========= TODO : END ========= #
 
@@ -177,7 +180,25 @@ class SingleHeadAttention(nn.Module):
 
         # ========= TODO : START ========= #
 
-        raise NotImplementedError
+        num_tokens = x.size(1)
+
+        k = self.key(x)  # (batch_size, num_tokens, key_query_dim)
+        q = self.query(x)  # (batch_size, num_tokens, key_query_dim)
+        v = self.value(x)  # (batch_size, num_tokens, value_dim)
+
+        # scaled dot-product attention scores: (batch_size, num_tokens, num_tokens)
+        scores = einsum(q, k, "b i d, b j d -> b i j") / math.sqrt(
+            self.output_key_query_dim
+        )
+
+        # trim the causal mask to the current sequence length and block future tokens
+        mask = self.causal_mask[:num_tokens, :num_tokens]
+        scores = scores.masked_fill(mask, float("-inf"))
+
+        attn = torch.softmax(scores, dim=-1)
+        attn = self.dropout(attn)
+
+        return einsum(attn, v, "b i j, b j d -> b i d")
 
         # ========= TODO : END ========= #
 
@@ -208,9 +229,20 @@ class MultiHeadAttention(nn.Module):
         # ========= TODO : START ========= #
 
         # Use setattr to implement the heads dynamically.
-        # self.head_{i} = ...
-        self.out = ...
-        self.dropout = ...
+        head_dim = input_dim // num_heads
+        for i in range(num_heads):
+            setattr(
+                self,
+                f"head_{i}",
+                SingleHeadAttention(
+                    input_dim,
+                    output_key_query_dim=head_dim,
+                    output_value_dim=head_dim,
+                    dropout=dropout,
+                ),
+            )
+        self.out = nn.Linear(input_dim, input_dim, bias=True)
+        self.dropout = nn.Dropout(dropout)
 
         # ========= TODO : END ========= #
 
@@ -229,7 +261,11 @@ class MultiHeadAttention(nn.Module):
 
         # ========= TODO : START ========= #
 
-        raise NotImplementedError
+        head_outputs = [
+            getattr(self, f"head_{i}")(x) for i in range(self.num_heads)
+        ]  # each: (batch_size, num_tokens, head_dim)
+        concat = torch.cat(head_outputs, dim=-1)  # (batch_size, num_tokens, input_dim)
+        return self.dropout(self.out(concat))
 
         # ========= TODO : END ========= #
 
@@ -258,10 +294,10 @@ class FeedForwardLayer(nn.Module):
 
         # ========= TODO : START ========= #
 
-        self.fc1 = ...
-        self.activation = ...
-        self.fc2 = ...
-        self.dropout = ...
+        self.fc1 = nn.Linear(input_dim, feedforward_dim, bias=True)
+        self.activation = nn.GELU()
+        self.fc2 = nn.Linear(feedforward_dim, input_dim, bias=True)
+        self.dropout = nn.Dropout(dropout)
 
         # ========= TODO : END ========= #
 
@@ -280,7 +316,10 @@ class FeedForwardLayer(nn.Module):
 
         ### ========= TODO : START ========= ###
 
-        raise NotImplementedError
+        x = self.fc1(x)
+        x = self.activation(x)
+        x = self.fc2(x)
+        return self.dropout(x)
 
         ### ========= TODO : END ========= ###
 
@@ -323,7 +362,8 @@ class LayerNorm(nn.Module):
         var = None
         # ========= TODO : START ========= #
 
-        raise NotImplementedError
+        mean = input.mean(dim=-1, keepdim=True)
+        var = torch.var(input, dim=-1, unbiased=False, keepdim=True)
 
         # ========= TODO : END ========= #
 

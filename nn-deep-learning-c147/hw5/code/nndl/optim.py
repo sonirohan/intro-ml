@@ -78,7 +78,10 @@ def sgd_momentum(w, dw, config=None):
     #   as next_w, and the updated velocity as v.
     # ================================================================ #
 
-    next_w = None
+    mu = config["momentum"]
+    lr = config["learning_rate"]
+    v = mu * v - lr * dw
+    next_w = w + v
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -112,7 +115,11 @@ def sgd_nesterov_momentum(w, dw, config=None):
     #   as next_w, and the updated velocity as v.
     # ================================================================ #
 
-    next_w = None
+    mu = config["momentum"]
+    lr = config["learning_rate"]
+    v_prev = v
+    v = mu * v - lr * dw
+    next_w = w - mu * v_prev + (1 + mu) * v
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -150,7 +157,9 @@ def rmsprop(w, dw, config=None):
     #   config['a'] corresponds to "a" in the lecture notes.
     # ================================================================ #
 
-    next_w = None
+    decay = config["decay_rate"]
+    config["a"] = decay * config["a"] + (1 - decay) * dw**2
+    next_w = w - config["learning_rate"] * dw / (np.sqrt(config["a"]) + config["epsilon"])
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -191,7 +200,15 @@ def adam(w, dw, config=None):
     #   first moments.  Finally, store in config['t'] the increasing time.
     # ================================================================ #
 
-    next_w = None
+    config["t"] += 1
+    config["v"] = config["beta1"] * config["v"] + (1 - config["beta1"]) * dw
+    config["a"] = config["beta2"] * config["a"] + (1 - config["beta2"]) * dw**2
+
+    # bias-corrected moment estimates
+    v_hat = config["v"] / (1 - config["beta1"] ** config["t"])
+    a_hat = config["a"] / (1 - config["beta2"] ** config["t"])
+
+    next_w = w - config["learning_rate"] * v_hat / (np.sqrt(a_hat) + config["epsilon"])
 
     # ================================================================ #
     # END YOUR CODE HERE

@@ -98,6 +98,20 @@ class ThreeLayerConvNet:
         #         standard deviation given by weight_scale.
         # ================================================================ #
 
+        C, H, W = input_dim
+        F, K = num_filters, filter_size
+
+        # conv uses stride 1 and pad (K - 1) // 2, so H and W are preserved;
+        # the 2x2 max pool with stride 2 halves them.
+        H_pool, W_pool = H // 2, W // 2
+
+        self.params["W1"] = weight_scale * np.random.randn(F, C, K, K)
+        self.params["b1"] = np.zeros(F)
+        self.params["W2"] = weight_scale * np.random.randn(F * H_pool * W_pool, hidden_dim)
+        self.params["b2"] = np.zeros(hidden_dim)
+        self.params["W3"] = weight_scale * np.random.randn(hidden_dim, num_classes)
+        self.params["b3"] = np.zeros(num_classes)
+
         # ================================================================ #
         # END YOUR CODE HERE
         # ================================================================ #
@@ -130,6 +144,10 @@ class ThreeLayerConvNet:
         #   scores as the variable "scores".
         # ================================================================ #
 
+        out1, cache1 = conv_relu_pool_forward(X, W1, b1, conv_param, pool_param)
+        out2, cache2 = affine_relu_forward(out1, W2, b2)
+        scores, cache3 = affine_forward(out2, W3, b3)
+
         # ================================================================ #
         # END YOUR CODE HERE
         # ================================================================ #
@@ -145,6 +163,22 @@ class ThreeLayerConvNet:
         #   self.params[k] will be grads[k]).  Store the loss as "loss", and
         #   don't forget to add regularization on ALL weight matrices.
         # ================================================================ #
+
+        loss, dscores = softmax_loss(scores, y)
+        loss += 0.5 * self.reg * (
+            np.sum(W1 * W1) + np.sum(W2 * W2) + np.sum(W3 * W3)
+        )
+
+        dout2, dW3, db3 = affine_backward(dscores, cache3)
+        dout1, dW2, db2 = affine_relu_backward(dout2, cache2)
+        _, dW1, db1 = conv_relu_pool_backward(dout1, cache1)
+
+        grads["W1"] = dW1 + self.reg * W1
+        grads["b1"] = db1
+        grads["W2"] = dW2 + self.reg * W2
+        grads["b2"] = db2
+        grads["W3"] = dW3 + self.reg * W3
+        grads["b3"] = db3
 
         # ================================================================ #
         # END YOUR CODE HERE

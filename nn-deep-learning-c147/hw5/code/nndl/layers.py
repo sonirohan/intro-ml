@@ -37,7 +37,9 @@ def affine_forward(x, w, b):
     #   assignments.
     # ================================================================ #
 
-    out = None
+    N = x.shape[0]
+    x_flat = x.reshape(N, -1)
+    out = x_flat.dot(w) + b
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -69,7 +71,11 @@ def affine_backward(dout, cache):
     #   Calculate the gradients for the backward pass.
     # ================================================================ #
 
-    dx, dw, db = None, None, None
+    N = x.shape[0]
+    x_flat = x.reshape(N, -1)
+    dx = dout.dot(w.T).reshape(x.shape)
+    dw = x_flat.T.dot(dout)
+    db = np.sum(dout, axis=0)
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -94,7 +100,7 @@ def relu_forward(x):
     #   Implement the ReLU forward pass.
     # ================================================================ #
 
-    out = None
+    out = np.maximum(0, x)
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -122,7 +128,7 @@ def relu_backward(dout, cache):
     #   Implement the ReLU backward pass
     # ================================================================ #
 
-    dx = None
+    dx = dout * (x > 0)
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -190,7 +196,15 @@ def batchnorm_forward(x, gamma, beta, bn_param):
         #         the 'cache' variable.
         # ================================================================ #
 
-        pass
+        sample_mean = x.mean(axis=0)
+        sample_var = x.var(axis=0)
+        x_hat = (x - sample_mean) / np.sqrt(sample_var + eps)
+        out = gamma * x_hat + beta
+
+        running_mean = momentum * running_mean + (1 - momentum) * sample_mean
+        running_var = momentum * running_var + (1 - momentum) * sample_var
+
+        cache = (x, x_hat, gamma, sample_mean, sample_var, eps)
 
         # ================================================================ #
         # END YOUR CODE HERE
@@ -204,7 +218,8 @@ def batchnorm_forward(x, gamma, beta, bn_param):
         #   Store the output as 'out'.
         # ================================================================ #
 
-        pass
+        x_hat = (x - running_mean) / np.sqrt(running_var + eps)
+        out = gamma * x_hat + beta
 
         # ================================================================ #
         # END YOUR CODE HERE
@@ -242,7 +257,17 @@ def batchnorm_backward(dout, cache):
     #   Implement the batchnorm backward pass, calculating dx, dgamma, and dbeta.
     # ================================================================ #
 
-    dx, dgamma, dbeta = None, None, None
+    x, x_hat, gamma, sample_mean, sample_var, eps = cache
+    N = dout.shape[0]
+
+    dgamma = np.sum(dout * x_hat, axis=0)
+    dbeta = np.sum(dout, axis=0)
+
+    dx_hat = dout * gamma
+    std_inv = 1.0 / np.sqrt(sample_var + eps)
+    dx = (1.0 / N) * std_inv * (
+        N * dx_hat - np.sum(dx_hat, axis=0) - x_hat * np.sum(dx_hat * x_hat, axis=0)
+    )
 
     # ================================================================ #
     # END YOUR CODE HERE
@@ -285,7 +310,8 @@ def dropout_forward(x, dropout_param):
         #   dropout mask as the variable mask.
         # ================================================================ #
 
-        pass
+        mask = (np.random.rand(*x.shape) >= p) / (1 - p)
+        out = x * mask
 
         # ================================================================ #
         # END YOUR CODE HERE
@@ -297,7 +323,7 @@ def dropout_forward(x, dropout_param):
         #   Implement the inverted dropout forward pass during test time.
         # ================================================================ #
 
-        pass
+        out = x
 
         # ================================================================ #
         # END YOUR CODE HERE
@@ -327,7 +353,7 @@ def dropout_backward(dout, cache):
         #   Implement the inverted dropout backward pass during training time.
         # ================================================================ #
 
-        pass
+        dx = dout * mask
 
         # ================================================================ #
         # END YOUR CODE HERE
@@ -338,7 +364,7 @@ def dropout_backward(dout, cache):
         #   Implement the inverted dropout backward pass during test time.
         # ================================================================ #
 
-        pass
+        dx = dout
 
         # ================================================================ #
         # END YOUR CODE HERE
