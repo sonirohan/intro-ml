@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Plot training loss curves from the Lightning CSV logs written by each run.
+"""Plot training curves from the Lightning CSV logs written by each run.
 
-Per run (written to <run_dir>/loss.png):
-  left:  training loss vs. global step (raw + exponential moving average)
-  right: validation loss vs. epoch
+Per run (written to <run_dir>/loss.png), 2 rows:
+  top-left:     training loss vs. global step (raw + exponential moving average)
+  top-right:    validation loss vs. epoch
+  bottom-left:  training CER vs. epoch
+  bottom-right: validation CER vs. epoch
 
-Comparison of all runs (written to logs/runs/loss_comparison.png):
-  left:  smoothed training loss vs. step, one line per run
-  right: validation loss vs. epoch, one line per run
+Comparison of all runs (written to logs/runs/loss_comparison.png), same layout:
+  one line per run in each panel.
+
+CER is the character error rate as logged by the model (lower is better).
 
 Usage (from the final_project folder):
   python scripts/plot_loss.py logs/runs/gru_ctc_500hz     # one run
@@ -28,7 +31,12 @@ RUNS_DIR = os.path.join("logs", "runs")
 
 
 def read_metrics(run_dir):
-    """Return (train_steps, train_loss, val_epochs, val_loss) for a run, or None."""
+    """Return a dict of series for a run, or None if there is no metrics.csv.
+
+    Keys: train_loss (x=step), val_loss (x=epoch),
+          train_cer (x=epoch), val_cer (x=epoch).
+    Each value is a pair (xs, ys).
+    """
     paths = sorted(
         glob.glob(os.path.join(run_dir, "**", "metrics.csv"), recursive=True)
     )
@@ -46,9 +54,12 @@ def read_metrics(run_dir):
                 ys.append(float(y))
         return xs, ys
 
-    train_steps, train_loss = series("step", "train/loss")
-    val_epochs, val_loss = series("epoch", "val/loss")
-    return train_steps, train_loss, val_epochs, val_loss
+    return {
+        "train_loss": series("step", "train/loss"),
+        "val_loss": series("epoch", "val/loss"),
+        "train_cer": series("epoch", "train/CER"),
+        "val_cer": series("epoch", "val/CER"),
+    }
 
 
 def ema(values, alpha=0.2):
@@ -60,31 +71,44 @@ def ema(values, alpha=0.2):
     return out
 
 
+def _style(ax, title, xlabel, ylabel):
+    ax.set_title(title)
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(ylabel)
+    ax.grid(alpha=0.3)
+
+
 def plot_run(run_dir):
     data = read_metrics(run_dir)
     if data is None:
         print(f"No metrics.csv found in {run_dir}; skipping.")
         return None
-    train_steps, train_loss, val_epochs, val_loss = data
 
-    fig, (ax_train, ax_val) = plt.subplots(1, 2, figsize=(11, 4))
+    fig, axes = plt.subplots(2, 2, figsize=(11, 8))
+    (ax_tl, ax_tr), (ax_bl, ax_br) = axes
     fig.suptitle(os.path.basename(os.path.normpath(run_dir)))
 
-    if train_steps:
-        ax_train.plot(train_steps, train_loss, alpha=0.3, label="raw")
-        ax_train.plot(train_steps, ema(train_loss), label="smoothed (EMA)")
-        ax_train.legend()
-    ax_train.set_xlabel("training step")
-    ax_train.set_ylabel("training loss (CTC)")
-    ax_train.set_title("Training loss")
-    ax_train.grid(alpha=0.3)
+    steps, loss = data["train_loss"]
+    if steps:
+        ax_tl.plot(steps, loss, alpha=0.3, label="raw")
+        ax_tl.plot(steps, ema(loss), label="smoothed (EMA)")
+        ax_tl.legend()
+    _style(ax_tl, "Training loss", "training step", "training loss (CTC)")
 
-    if val_epochs:
-        ax_val.plot(val_epochs, val_loss, marker="o")
-    ax_val.set_xlabel("epoch")
-    ax_val.set_ylabel("validation loss (CTC)")
-    ax_val.set_title("Validation loss")
-    ax_val.grid(alpha=0.3)
+    epochs, val_loss = data["val_loss"]
+    if epochs:
+        ax_tr.plot(epochs, val_loss, marker="o")
+    _style(ax_tr, "Validation loss", "epoch", "validation loss (CTC)")
+
+    epochs, train_cer = data["train_cer"]
+    if epochs:
+        ax_bl.plot(epochs, train_cer, marker="o")
+    _style(ax_bl, "Training CER", "epoch", "training CER")
+
+    epochs, val_cer = data["val_cer"]
+    if epochs:
+        ax_br.plot(epochs, val_cer, marker="o", color="tab:orange")
+    _style(ax_br, "Validation CER", "epoch", "validation CER")
 
     fig.tight_layout()
     out_path = os.path.join(run_dir, "loss.png")
@@ -95,35 +119,39 @@ def plot_run(run_dir):
 
 
 def plot_comparison(run_dirs):
-    fig, (ax_train, ax_val) = plt.subplots(1, 2, figsize=(12, 4.5))
+    fig, axes = plt.subplots(2, 2, figsize=(12, 9))
+    (ax_tl, ax_tr), (ax_bl, ax_br) = axes
     plotted = 0
     for run_dir in run_dirs:
         data = read_metrics(run_dir)
         if data is None:
             continue
-        train_steps, train_loss, val_epochs, val_loss = data
         label = os.path.basename(os.path.normpath(run_dir))
-        if train_steps:
-            ax_train.plot(train_steps, ema(train_loss), label=label)
-        if val_epochs:
-            ax_val.plot(val_epochs, val_loss, marker="o", label=label)
+        steps, loss = data["train_loss"]
+        if steps:
+            ax_tl.plot(steps, ema(loss), label=label)
+        epochs, val_loss = data["val_loss"]
+        if epochs:
+            ax_tr.plot(epochs, val_loss, marker="o", label=label)
+        epochs, train_cer = data["train_cer"]
+        if epochs:
+            ax_bl.plot(epochs, train_cer, marker="o", label=label)
+        epochs, val_cer = data["val_cer"]
+        if epochs:
+            ax_br.plot(epochs, val_cer, marker="o", label=label)
         plotted += 1
 
     if plotted == 0:
         plt.close(fig)
         return None
 
-    ax_train.set_xlabel("training step")
-    ax_train.set_ylabel("training loss (CTC, smoothed)")
-    ax_train.set_title("Training loss, all runs")
-    ax_train.grid(alpha=0.3)
-    ax_train.legend(fontsize=8)
-
-    ax_val.set_xlabel("epoch")
-    ax_val.set_ylabel("validation loss (CTC)")
-    ax_val.set_title("Validation loss, all runs")
-    ax_val.grid(alpha=0.3)
-    ax_val.legend(fontsize=8)
+    _style(ax_tl, "Training loss, all runs", "training step",
+           "training loss (CTC, smoothed)")
+    _style(ax_tr, "Validation loss, all runs", "epoch", "validation loss (CTC)")
+    _style(ax_bl, "Training CER, all runs", "epoch", "training CER")
+    _style(ax_br, "Validation CER, all runs", "epoch", "validation CER")
+    for ax in (ax_tl, ax_tr, ax_bl, ax_br):
+        ax.legend(fontsize=8)
 
     fig.tight_layout()
     os.makedirs(RUNS_DIR, exist_ok=True)
