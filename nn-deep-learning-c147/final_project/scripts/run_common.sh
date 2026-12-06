@@ -6,6 +6,7 @@
 #   RATE_HZ  one of 2000 1000 500 250
 #
 # Honors SMOKE=1 for a one-batch smoke test.
+# Honors EPOCHS=N to cap training at N epochs (default: the config's max_epochs).
 # Writes to logs/runs/<model>_<rate>hz/: run.log (full stdout), time, status.
 
 run_training() {
@@ -44,6 +45,9 @@ run_training() {
   if [[ "${SMOKE:-0}" == "1" ]]; then
     # "+" appends a key that isn't already in the config (Hydra requires it).
     args+=("+trainer.fast_dev_run=true")
+  fi
+  if [[ -n "${EPOCHS:-}" ]]; then
+    args+=("trainer.max_epochs=${EPOCHS}")
   fi
 
   echo "=== Training ${model} at ${rate} Hz (log: ${log}) ==="
