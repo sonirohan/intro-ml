@@ -1,7 +1,7 @@
 # @package _global_
 # Anti-aliased downsampling 2 kHz -> 250 Hz (factor 8). All sample-based
-# settings are divided by 8 so that durations in ms and the 125 Hz frame rate
-# stay the same as the 2 kHz baseline.
+# settings (jitter, STFT size) are scaled so durations in ms and the 125 Hz
+# frame rate stay the same as the 2 kHz baseline.
 # Derived values: window 32 ms (n_fft 8 @ 250 Hz), frame rate 125 Hz (hop 2),
 # 5 freq bins x 16 channels = 80 features.
 
@@ -35,5 +35,7 @@ module:
   in_features: 80  # (8 // 2 + 1) * 16
 
 datamodule:
-  window_length: 1000  # 4 s at 250 Hz
-  padding: [225, 25]  # 900 ms past, 100 ms future at 250 Hz
+  # Window and padding are in raw 2 kHz samples: the dataset slices the raw
+  # session first, and the downsampling transform runs afterward.
+  window_length: 8000  # 4 s of raw signal
+  padding: [1800, 200]  # 900 ms past, 100 ms future (raw samples)
