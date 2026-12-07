@@ -1,0 +1,113 @@
+\documentclass{article}
+
+% Course requirement: NeurIPS 2024 style with [final] (removes line numbers).
+\usepackage[final]{neurips_2024}
+
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{amsmath}
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+
+% TODO: replace with your project title.
+\title{TODO: Project Title}
+
+% Separate authors with \And (LaTeX chooses line breaks) or \AND (forces a break).
+\author{%
+  Rohan Soni \\
+  Department of Electrical and Computer Engineering \\
+  University of California, Los Angeles \\
+  \texttt{TODO@ucla.edu} \\
+  % \And
+  % Teammate Name \\
+  % Department of Electrical and Computer Engineering \\
+  % University of California, Los Angeles \\
+  % \texttt{teammate@ucla.edu} \\
+}
+
+\begin{document}
+
+\maketitle
+
+% Page limit: 7 pages. The Contribution Statement, AI Usage Statement, and
+% References do not count toward it.
+
+\begin{abstract}
+  TODO: A brief description of what you did in the project and the results observed.
+\end{abstract}
+
+\section{Introduction}
+% Do not formulate the general sEMG decoding problem. Set up and motivate the
+% research questions and techniques you pursued.
+
+TODO: Motivate your research questions.
+
+In summary, this work:
+\begin{itemize}
+  \item TODO: key approach / experiment / finding.
+  \item TODO: key approach / experiment / finding.
+  \item TODO: key approach / experiment / finding.
+\end{itemize}
+
+\section{Methods}
+% Architectures, data preprocessing, and other techniques used.
+
+TODO.
+
+\section{Results}
+% State the results of your experiments.
+
+\begin{table}[h]
+  \caption{Character error rate (CER, \%) on the single-user split. Lower is better.}
+  \label{tab:results}
+  \centering
+  \begin{tabular}{lccc}
+    \toprule
+    Model & Train CER & Val CER & Test CER \\
+    \midrule
+    TDS baseline (2000\,Hz) & 21.4 & 23.2 & 23.5 \\
+    GRU (2000\,Hz)          & TODO & TODO & TODO \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% Example figure:
+% \begin{figure}[h]
+%   \centering
+%   \includegraphics[width=0.8\linewidth]{loss_curves.pdf}
+%   \caption{TODO.}
+%   \label{fig:loss}
+% \end{figure}
+
+\section{Discussion}
+% Insights gained, what resulted in good performance, and hypotheses for why.
+
+TODO.
+
+% ---------------------------------------------------------------------------
+% The sections below are excluded from the 7-page limit.
+% ---------------------------------------------------------------------------
+
+\section*{Contribution Statement}
+% Each member's responsibilities: model implementation, experimental design,
+% analysis, and report preparation.
+
+TODO.
+
+\section*{AI Usage Statement}
+% Disclose whether and how AI-assisted tools (e.g., ChatGPT, Claude, Gemini)
+% were used, and their roles. If none were used, state so explicitly.
+
+TODO.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}
