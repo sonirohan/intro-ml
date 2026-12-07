@@ -1,0 +1,17 @@
+data/
+__pycache__/
+install.log
+test_only.log
+
+# Ignore everything under logs/ except small result files
+logs/**
+!logs/**/
+!logs/runs/summary.csv
+!logs/runs/summary.md
+!logs/runs/*.png
+!logs/runs/*/results.json
+!logs/runs/*/status
+!logs/runs/*/time
+!logs/runs/*/loss.png
+!logs/runs/*/version_*/metrics.csv
+!logs/runs/*/.hydra/*.yaml

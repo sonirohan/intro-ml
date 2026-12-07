@@ -1,0 +1,22 @@
+{
+  "val_metrics": [
+    {
+      "val/loss": 0.9151248335838318,
+      "val/CER": 28.046079635620117,
+      "val/IER": 8.81701374053955,
+      "val/DER": 2.0602569580078125,
+      "val/SER": 17.168807983398438
+    }
+  ],
+  "test_metrics": [
+    {
+      "test/loss": 0.9244592785835266,
+      "test/CER": 29.371082305908203,
+      "test/IER": 7.910092830657959,
+      "test/DER": 2.096390724182129,
+      "test/SER": 19.364599227905273
+    }
+  ],
+  "best_checkpoint": "/home/thebr/intro-ml/nn-deep-learning-c147/final_project/logs/runs/tds_conv_ctc_500hz/checkpoints/epoch=34-step=4200.ckpt",
+  "trainable_params": 4998403
+}
