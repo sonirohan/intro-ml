@@ -98,6 +98,12 @@ def collect():
             "train_time_s": read_text(os.path.join(run_dir, "time")),
             "status": read_text(os.path.join(run_dir, "status")),
         })
+    # Group by model, then sort by sampling rate numerically (250 < 500 <
+    # 1000 < 2000) instead of alphabetically by folder name.
+    rows.sort(key=lambda r: (
+        r["model"],
+        int(r["rate_hz"]) if r["rate_hz"].isdigit() else float("inf"),
+    ))
     return rows
 
 
@@ -144,7 +150,11 @@ def plot_cer(rows):
     if not runs:
         print("No CER values found; skipping CER chart.")
         return
-    labels = [r["name"] for r in runs]
+    pretty_model = {"gru_ctc": "GRU", "tds_conv_ctc": "TDS"}
+    labels = [
+        f"{pretty_model.get(r['model'], r['model'])}\n{r['rate_hz']} Hz"
+        for r in runs
+    ]
     series = [
         ("best train CER", [r["best_train_cer"] or 0 for r in runs]),
         ("best val CER", [r["best_val_cer"] or 0 for r in runs]),
@@ -158,7 +168,7 @@ def plot_cer(rows):
         bars = ax.bar(offsets, values, width, label=label)
         ax.bar_label(bars, fmt="%.1f", fontsize=7)
     ax.set_xticks(list(xs))
-    ax.set_xticklabels(labels, rotation=20, ha="right", fontsize=8)
+    ax.set_xticklabels(labels, fontsize=9)
     ax.set_ylabel("CER (as logged)")
     ax.set_title("Character error rate per run (lower is better)")
     ax.legend(fontsize=8)

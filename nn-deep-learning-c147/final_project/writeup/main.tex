@@ -16,20 +16,14 @@
 \usepackage{graphicx}
 \graphicspath{{figures/}}
 
-% TODO: replace with your project title.
-\title{TODO: Project Title}
+\title{A Sampling-Rate Study of Keystroke Prediction from EMG Data on GRU and TDS Neural Networks}
 
 % Separate authors with \And (LaTeX chooses line breaks) or \AND (forces a break).
 \author{%
   Rohan Soni \\
   Department of Electrical and Computer Engineering \\
   University of California, Los Angeles \\
-  \texttt{TODO@ucla.edu} \\
-  % \And
-  % Teammate Name \\
-  % Department of Electrical and Computer Engineering \\
-  % University of California, Los Angeles \\
-  % \texttt{teammate@ucla.edu} \\
+  \texttt{sonir@ucla.edu} \\
 }
 
 \begin{document}
@@ -40,72 +34,308 @@
 % References do not count toward it.
 
 \begin{abstract}
-  TODO: A brief description of what you did in the project and the results observed.
+  We study keystroke prediction from sEMG signals for a single subject in
+  the emg2qwerty dataset, with two goals: lowering the character error rate
+  (CER) as much as possible, and finding out how low the sampling rate can be, 
+  without losing accuracy. We replace the
+  baseline Time Depth Separable (TDS) convolutional encoder, which only sees
+  one second of past input, with a bidirectional Gated Recurrent Unit (GRU)
+  encoder that can use both past and future inputs, and train both models on
+  the same data downsampled to 250, 500, 1000, and 2000\,Hz. The GRU performs
+  about the same as TDS at 2000\,Hz (23.9\% vs.\ 23.5\% test CER) and has a
+  lower test CER at every lower rate, with the gap growing to 2.2 points at
+  250\,Hz, while using about 7\% fewer parameters and training faster. For
+  both models, going from 2000\,Hz to 1000\,Hz makes no meaningful difference
+  in CER, and the best result, 23.2\% test CER, comes from the GRU at
+  1000\,Hz. Below that, the CER rose quickly, to 28--29\% at 500\,Hz and
+  35--37\% at 250\,Hz. These results suggest that a device running this kind
+  of model only needs to sample at about 1000\,Hz, half the original rate, to
+  predict equally well.
 \end{abstract}
 
 \section{Introduction}
 % Do not formulate the general sEMG decoding problem. Set up and motivate the
 % research questions and techniques you pursued.
 
-TODO: Motivate your research questions.
+In this project, we focused on two questions. The first is how low we can get
+the character error rate (CER) on the single subject (ID \#89335547). The
+second is how much we can cut down the amount of data going into our models,
+by sampling the sEMG signal at lower rates, without making the CER worse.
+
+For the first question, we started from the baseline Time Depth Separable (TDS)
+convolutional model that comes with the emg2qwerty dataset
+\citep{sivakumar2024emg2qwerty, hannun2019tds}. In this model, each output only
+depends on a fixed window of about one second of past inputs. When someone
+types, though, the muscle activity for a keystroke does not line up exactly
+with the moment the key is pressed, so we expected that a model which can look
+at both past and future inputs would do better. Because of this, we replaced
+the TDS encoder with a bidirectional Gated Recurrent Unit (GRU)
+\citep{cho2014gru}, and kept everything else in the pipeline the same so the
+two models could be compared directly. We also sized the GRU so that it has
+about the same number of parameters as the TDS model.
+
+For the second question, the emg2qwerty data is recorded at 2000\,Hz. A lower
+sampling rate means less data has to be recorded, stored, and sent from the
+wristbands, and the model gets smaller inputs, which matters for a device that
+is meant to be worn all day. We downsampled the same data to 1000\,Hz,
+500\,Hz, and 250\,Hz, and trained both the TDS and GRU models at each of these
+rates as well as at the original 2000\,Hz, for eight models in total.
 
 In summary, this work:
 \begin{itemize}
-  \item TODO: key approach / experiment / finding.
-  \item TODO: key approach / experiment / finding.
-  \item TODO: key approach / experiment / finding.
+  \item Compares a bidirectional GRU against the baseline TDS model, with
+    roughly the same number of parameters and the same training setup. The two
+    models perform about equally at 2000\,Hz (23.9\% vs.\ 23.5\% test CER),
+    but the GRU has a slightly lower test CER at every lower sampling rate,
+    with the largest gap at 250\,Hz (35.1\% vs.\ 37.3\%).
+  \item Trains both models on the same data sampled at 250, 500, 1000, and
+    2000\,Hz. We find no meaningful difference in CER between 1000\,Hz and
+    2000\,Hz for either model, but the CER gets progressively worse at
+    500\,Hz (28.4--29.4\%) and 250\,Hz (35.1--37.3\%).
+  \item Shows that the original 2000\,Hz rate is more than this task needs.
+    Sampling at 1000\,Hz or above gives essentially the best CER we observed,
+    and 1000\,Hz does so with half as much data as the original.
 \end{itemize}
 
 \section{Methods}
 % Architectures, data preprocessing, and other techniques used.
 
-TODO.
+\subsection{Data}
+
+We used the provided train/validation/test split for subject \#89335547, which
+has 16 training sessions, 1 validation session, and 1 test session. During
+training and validation, the sessions are cut into 4-second windows, with an
+extra 900\,ms of past context added before each window and 100\,ms of future
+context added after it.
+For testing, each session is fed into the model as a whole, with no windowing.
+
+\subsection{Shared pipeline}
+
+Both models use the same front end and output, and only the encoder in the
+middle is different. Each of the 32 electrode channels (16 per wristband) is
+turned into a log spectrogram using a 32\,ms window and an 8\,ms hop, which
+gives 125 frames per second. The spectrograms are normalized per channel with
+batch normalization and then passed through a rotation-invariant MLP, one per
+wristband. This MLP runs the band's channels through the same 384-unit layer
+after shifting them by $-1$, $0$, and $+1$ electrode positions, and averages
+the three outputs, so that the features do not change much if the band is
+worn slightly rotated. The two bands' outputs are joined into 768 features per
+frame and given to the encoder. After the encoder, a linear layer and a
+log-softmax give a probability for each character (plus a blank) at every
+frame, and the models are trained with CTC loss \citep{graves2006ctc}.
+
+During training only, we used the augmentations from the baseline: random
+band rotation by $-1$, $0$, or $+1$ electrodes, up to 60\,ms of temporal jitter
+between the EMG and the labels, and SpecAugment-style masking with up to 3 time
+masks (up to 200\,ms each) and up to 2 frequency masks (up to 4 bins each).
+
+\subsection{TDS encoder (baseline)}
+
+The TDS encoder \citep{hannun2019tds, sivakumar2024emg2qwerty} is made of four
+blocks. Each block has a time convolution followed by a fully connected
+sub-block, and both parts have a residual connection and layer norm. The
+convolution reshapes the 768 features into a $24 \times 32$ grid and convolves
+32 frames along time, mixing the 24 channels but keeping the 32 columns
+separate. The convolutions are not padded, so each output frame depends only
+on the 125 frames before it, which is one second of input.
+
+\subsection{Bidirectional GRU encoder}
+
+Our GRU encoder is a 2-layer bidirectional GRU \citep{cho2014gru} with 320
+hidden units in each direction. One direction reads the sequence forwards and
+the other reads it backwards, so every output frame can use information from
+the whole input, both before and after it. The 640 outputs (320 from each
+direction) are projected back to 768 features with a linear layer, added to the
+encoder's input as a residual connection, and passed through layer norm. This
+keeps the encoder's input and output the same size, so it fits in place of the
+TDS encoder without any other changes. We picked 320 hidden units so the GRU
+model has roughly the same number of parameters as the TDS model (4.9M vs.\
+5.3M at 2000\,Hz).
+
+\subsection{Sampling rates}
+
+To get the lower sampling rates, we downsampled the original 2000\,Hz signal
+to 1000, 500, and 250\,Hz with \texttt{scipy.signal.decimate}, which low-pass
+filters the signal before dropping samples so that higher frequencies do not
+alias into the result. We scaled every setting that is counted in samples so
+that it stays the same in time. The spectrogram window is always 32\,ms and the
+hop is always 8\,ms, so the model always sees 125 frames per second, and the
+temporal jitter is always up to 60\,ms. The only thing that changes between
+rates is the number of frequency bins per channel: 33, 17, 9, and 5 bins at
+2000, 1000, 500, and 250\,Hz. This means the highest frequency the model can
+see drops from 1000\,Hz down to 125\,Hz. One setting we did not scale was the
+frequency mask size, which stays at up to 4 bins at every rate. At 250\,Hz,
+where there are only 5 bins, this can hide most of the spectrum in a training
+example.
+
+\subsection{Training and evaluation}
+
+All eight models (two encoders at four rates) were trained the same way: 40
+epochs with batch size 32, the Adam optimizer with a learning rate of
+$10^{-3}$, a 10-epoch linear warmup followed by cosine annealing down to
+$10^{-6}$, and the same random seed. Each run was trained on one GPU on a
+Google Cloud VM. After each epoch we computed the validation CER, and we used
+the checkpoint with the lowest validation CER to report the test CER. Outputs
+are decoded with greedy CTC decoding, and no language model is used.
 
 \section{Results}
 % State the results of your experiments.
 
-\begin{table}[h]
-  \caption{Character error rate (CER, \%) on the single-user split. Lower is better.}
+Table~\ref{tab:results} lists the results for all eight runs, and
+Figure~\ref{fig:rate} shows the test CER at each sampling rate.
+
+\begin{table}[t]
+  \caption{Character error rate (CER, \%) for each model and sampling rate.
+    Train and val CER are the best values over all epochs. Test CER is from the
+    checkpoint with the lowest val CER. Time is the total wall-clock time of
+    the run. Lower CER is better. The lowest test CER is in bold.}
   \label{tab:results}
   \centering
-  \begin{tabular}{lccc}
+  \begin{tabular}{llccccc}
     \toprule
-    Model & Train CER & Val CER & Test CER \\
+    Model & Rate (Hz) & Train CER & Val CER & Test CER & Params (M) & Time (min) \\
     \midrule
-    TDS baseline (2000\,Hz) & 21.4 & 23.2 & 23.5 \\
-    GRU (2000\,Hz)          & TODO & TODO & TODO \\
+    GRU & 2000 & 21.2 & 22.8 & 23.9 & 4.92 & 97 \\
+        & 1000 & 22.0 & 23.2 & \textbf{23.2} & 4.72 & 92 \\
+        & 500  & 31.4 & 28.3 & 28.4 & 4.62 & 72 \\
+        & 250  & 40.3 & 35.7 & 35.1 & 4.57 & 64 \\
+    \midrule
+    TDS & 2000 & 21.4 & 23.2 & 23.5 & 5.29 & 108 \\
+        & 1000 & 23.9 & 23.8 & 23.5 & 5.10 & 101 \\
+        & 500  & 31.9 & 28.1 & 29.4 & 5.00 & 83 \\
+        & 250  & 43.6 & 37.4 & 37.3 & 4.95 & 77 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-% Example figure:
-% \begin{figure}[h]
-%   \centering
-%   \includegraphics[width=0.8\linewidth]{loss_curves.pdf}
-%   \caption{TODO.}
-%   \label{fig:loss}
-% \end{figure}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.6\linewidth]{cer_vs_rate.pdf}
+  \caption{Test CER against sampling rate for the GRU and TDS models.}
+  \label{fig:rate}
+\end{figure}
+
+\paragraph{GRU vs.\ TDS.} At 2000\,Hz, the two models are about equal, with
+the TDS model slightly ahead (23.5\% vs.\ 23.9\% test CER). At every lower
+rate, the GRU has the lower test CER: 23.2\% vs.\ 23.5\% at 1000\,Hz, 28.4\%
+vs.\ 29.4\% at 500\,Hz, and 35.1\% vs.\ 37.3\% at 250\,Hz. The gap between
+the two models grows as the sampling rate goes down. The lowest test CER
+overall, 23.2\%, came from the GRU at 1000\,Hz. Since each setting was only
+trained once, differences under about one percentage point, which covers
+everything at 1000 and 2000\,Hz, may just be noise.
+
+\paragraph{Sampling rate.} Going from 2000\,Hz to 1000\,Hz did not hurt either
+model. The test CER stayed at 23.5\% for TDS and went from 23.9\% to 23.2\% for
+the GRU. Below 1000\,Hz, the CER rises quickly. Compared to 2000\,Hz, the test
+CER at 500\,Hz is 4.5 points higher for the GRU and 5.9 points higher for TDS,
+and at 250\,Hz it is 11.2 and 13.8 points higher. The drop from 500 to 250\,Hz
+costs more than the drop from 1000 to 500\,Hz, so the CER gets worse faster as
+the rate goes down.
+
+\paragraph{Training vs.\ validation CER.} At 1000 and 2000\,Hz the train CER is
+at or below the validation CER, as expected. At 500 and 250\,Hz it is the other
+way around: the train CER is 3.1--3.8 points higher than the validation CER at
+500\,Hz and 4.6--6.2 points higher at 250\,Hz. The train CER is measured with
+augmentation turned on and the validation CER without it, so this suggests the
+augmentation makes the training examples much harder at low sampling rates.
+
+\paragraph{Cost.} Lower rates also make the models slightly smaller, because
+the first MLP layer has fewer inputs (528 per band at 2000\,Hz vs.\ 80 at
+250\,Hz), and they make the runs faster. The GRU took 92 minutes at 1000\,Hz
+compared to 97 minutes at 2000\,Hz, and TDS took 101 compared to 108 minutes.
+The GRU runs were faster than the TDS runs at every rate.
 
 \section{Discussion}
 % Insights gained, what resulted in good performance, and hypotheses for why.
 
-TODO.
+\paragraph{The GRU is at least as good as TDS, and cheaper.} Across all four
+sampling rates, the GRU encoder matched or beat the TDS encoder on test CER,
+while using fewer parameters (about 7\% fewer at every rate) and finishing
+each run faster. The run times include data loading and evaluation on a VM
+with a single CPU core, so they are not a clean measure of the encoders
+themselves, but they point the same way as the parameter counts. Overall, the
+GRU gets the same or better results with fewer parameters and shorter runs,
+which makes it the more efficient of the two models in our setup.
+
+We think the main reason for this is the context each model can use. The TDS
+encoder only sees the one second before each output frame, while the
+bidirectional GRU sees the whole input, both before and after each frame. The
+muscle activity that goes with a keystroke is spread out in time around the
+key press, so being able to look ahead as well as back should make it easier
+to tell which key was pressed. The way the gap between the models changes with
+the sampling rate fits this explanation. At 1000 and 2000\,Hz, each frame
+carries a lot of frequency detail and the two models are close. As the rate
+drops and each frame carries less information, the GRU's advantage grows, up
+to 2.2 points at 250\,Hz. This suggests the GRU is making up for the weaker
+frames by using more of the surrounding context. We did not test this
+directly, though, for example by comparing against a one-directional GRU, so
+it remains a hypothesis.
+
+\paragraph{1000\,Hz is enough.} Halving the sampling rate from 2000 to
+1000\,Hz did not make either model worse. A signal sampled at 1000\,Hz can only
+represent frequencies up to 500\,Hz, and the anti-aliasing filter used in
+downsampling removes content slightly below that. So the patterns the models
+rely on to predict keystrokes must be carried almost entirely by the lower
+frequencies of the signal. Below 1000\,Hz, the cutoff starts removing
+information the models do use, and the CER rises quickly. This suggests that
+frequencies between roughly 100 and 500\,Hz still matter, although part of
+the drop at low rates may come from the frequency masking in our augmentation
+rather than from the lost frequencies (see Limitations).
+
+This is useful for anyone building a real device around a model like this. A
+wristband that samples at 1000\,Hz or less has half as much data (or less) to
+digitize, store, send, and turn into spectrograms as one that samples at
+2000\,Hz, and in our results it would predict just as well. For a wearable
+device with a small chip and a limited battery, this is a direct saving. The
+models themselves also get slightly smaller, since the first layer has fewer
+inputs. Most of the model's computation does not shrink, though, because
+the model sees 125 frames per second at every rate, so most of the savings
+come from the sensing and preprocessing side rather than the network.
+
+\paragraph{Limitations.} There are a few things that limit how far these
+results can be taken.
+\begin{itemize}
+  \item \textbf{One run per setting.} Each model was trained once at each rate
+    with the same seed. Differences under about one point, including every
+    GRU vs.\ TDS comparison at 1000 and 2000\,Hz, could be noise.
+  \item \textbf{Frequency masking was not scaled.} The training augmentation
+    masks up to 4 frequency bins at every rate. At 250\,Hz, where there are
+    only 5 bins, this can hide most of the spectrum, which may explain why
+    training CER is so much higher than validation CER at low rates. Part of
+    the drop in performance at 250 and 500\,Hz may come from this augmentation
+    rather than from the lower sampling rate itself.
+  \item \textbf{The GRU cannot run in real time as is.} Its backward direction
+    needs future input, so it has to wait for a stretch of signal before it
+    can predict. The TDS encoder only uses past frames, so it can produce
+    predictions as the person types. A real device would need a one-directional
+    or limited-lookahead version of the GRU.
+  \item \textbf{Only one subject was tested, and no rates between 500 and 1000\,Hz were tested.} All
+    results are from a single person. We also do not know exactly where
+    between 500 and 1000\,Hz the CER starts to rise.
+\end{itemize}
+
+\paragraph{Future work.} The next steps would be to rerun the low-rate models
+with the frequency masks scaled to the number of bins, to separate the effect
+of the augmentation from the effect of the sampling rate; to train a
+one-directional GRU to test whether future context is what gives the GRU its
+advantage; to try rates between 500 and 1000\,Hz (for example 750\,Hz) to find
+the lowest rate that keeps the full accuracy; and to repeat each run with
+several seeds.
 
 % ---------------------------------------------------------------------------
 % The sections below are excluded from the 7-page limit.
 % ---------------------------------------------------------------------------
 
 \section*{Contribution Statement}
-% Each member's responsibilities: model implementation, experimental design,
-% analysis, and report preparation.
-
-TODO.
+Only one group member, Rohan Soni (me!), is responsible for this project, including setting up 
+the Google Cloud environment, implementing the GRU encoder architecture, running the models, analyzing
+the results, and writing the report.
 
 \section*{AI Usage Statement}
-% Disclose whether and how AI-assisted tools (e.g., ChatGPT, Claude, Gemini)
-% were used, and their roles. If none were used, state so explicitly.
-
-TODO.
+Claude was used to set up and debug the Virtual Machine on Google Cloud's servers and helped write logging, plotting, and
+summary scripts for storing and visualizing results. The report is my own work, but Claude helped me set up the
+LaTeX template and edit fine details that were imprecise in my first draft. Claude was also used to debug code, 
+but I wrote and understand the code.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
